@@ -10,12 +10,13 @@ import com.garmin.fit.Fit
 import com.garmin.fit.MesgBroadcaster
 import com.garmin.fit.RecordMesg
 import java.io.InputStream
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import javax.inject.Inject
 
 class FitImporter @Inject constructor(
     private val fitDao: FitDao,
-    private val context: Context
+    @ApplicationContext private val context: Context
 ) {
     suspend fun importFromUri(uri: Uri, displayName: String): FitImportResult {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }

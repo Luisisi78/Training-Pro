@@ -49,10 +49,10 @@ class HeartRateAnalyzerTest {
         // peak at idx 1 (170), sample at +60s = idx 1+60 but only 5 samples
         // Ajustamos a timestamps de 30s
         val sp = listOf(
-            HeartRateSample(0L, 140, "t"),
-            HeartRateSample(30_000L, 170, "t"),
-            HeartRateSample(60_000L, 160, "t"),
-            HeartRateSample(90_000L, 150, "t")
+            HeartRateSample(timestampUtcMs = 0L, bpm = 140, sourceDeviceId = "t"),
+            HeartRateSample(timestampUtcMs = 30_000L, bpm = 170, sourceDeviceId = "t"),
+            HeartRateSample(timestampUtcMs = 60_000L, bpm = 160, sourceDeviceId = "t"),
+            HeartRateSample(timestampUtcMs = 90_000L, bpm = 150, sourceDeviceId = "t")
         )
         // target >= peak+60s = 90_000  150
         val rec = HeartRateAnalyzer.cardiacRecovery60s(sp)

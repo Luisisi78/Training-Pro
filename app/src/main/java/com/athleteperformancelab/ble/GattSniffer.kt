@@ -476,10 +476,8 @@ class GattSniffer(private val context: Context) {
                     interpretation = "RSSI conexión $rssi dBm"))
         }
 
-        override fun onConnectionUpdated(g: BluetoothGatt, interval: Int, latency: Int, timeout: Int, statusCode: Int) {
-            emit(SniffEvent(address = g.device.address, operation = "parámetros conexión",
-                interpretation = "intervalo=${interval * 1.25} ms latencia=$latency timeout=${timeout * 10} ms código=$statusCode"))
-        }
+        // onConnectionUpdated es API oculta (@hide) en BluetoothGattCallback:
+        // no existe en el SDK público (compileSdk 36), por eso no se sobrescribe.
 
         override fun onServicesDiscovered(g: BluetoothGatt, statusCode: Int) {
             if (statusCode != BluetoothGatt.GATT_SUCCESS) { status("Descubrimiento falló: $statusCode"); return }

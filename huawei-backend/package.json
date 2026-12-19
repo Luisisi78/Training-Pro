@@ -1,0 +1,8 @@
+{
+  "name": "apl-huawei-health-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal OAuth bridge for Huawei Health Kit REST API",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" }
+}

@@ -1,12 +1,4 @@
 package com.athleteperformancelab.bluetooth
 
-import java.util.UUID
-
-object BleUuids {
-    val HEART_RATE_SERVICE: UUID = UUID.fromString("0000180D-0000-1000-8000-00805F9B34FB")
-    val HEART_RATE_MEASUREMENT: UUID = UUID.fromString("00002A37-0000-1000-8000-00805F9B34FB")
-    val BODY_SENSOR_LOCATION: UUID = UUID.fromString("00002A38-0000-1000-8000-00805F9B34FB")
-    val BATTERY_SERVICE: UUID = UUID.fromString("0000180F-0000-1000-8000-00805F9B34FB")
-    val BATTERY_LEVEL: UUID = UUID.fromString("00002A19-0000-1000-8000-00805F9B34FB")
-    val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
-}
+// Archivo de la versión anterior a 0.3.0, neutralizado al subir la reescritura 0.3.0.
+// El conector de GitHub no borra en lote; este archivo puede eliminarse sin efecto.

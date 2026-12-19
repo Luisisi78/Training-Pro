@@ -1,9 +1,4 @@
 package com.athleteperformancelab.bluetooth
 
-data class HrPacket(
-    val bpm: Int,
-    val rrIntervalsMs: List<Int>,
-    val sensorContactSupported: Boolean,
-    val sensorContactDetected: Boolean,
-    val energyExpended: Int?
-)
+// Archivo de la versión anterior a 0.3.0, neutralizado al subir la reescritura 0.3.0.
+// El conector de GitHub no borra en lote; este archivo puede eliminarse sin efecto.

@@ -1,0 +1,35 @@
+# Inventario de implementación 0.3.0
+
+- [x] Proyecto Gradle Android/Kotlin.
+- [x] Jetpack Compose.
+- [x] Room v3 y migraciones.
+- [x] BLE scanner sin filtro advertisement.
+- [x] GATT Heart Rate Service / Measurement.
+- [x] Decodificador BPM y RR BLE.
+- [x] Foreground Service connectedDevice.
+- [x] Reconexión con backoff.
+- [x] Captura y persistencia de FC/RR.
+- [x] Importador Garmin FIT SDK.
+- [x] Persistencia de FIT original y JSON decodificado.
+- [x] Campos estándar y de desarrollador expuestos por Garmin SDK.
+- [x] Cálculos HRV RMSSD/LnRMSSD/SDNN con screening y límites.
+- [x] sRPE, EWMA, monotonía, strain y AC ratio.
+- [x] HRR60.
+- [x] Tiempo en zonas individualizadas.
+- [x] Desacoplamiento aeróbico con HR/velocidad sincronizados.
+- [x] Puente Huawei REST: OAuth, refresh, cifrado de token, lectura activityRecords.
+- [x] Pantalla Android de configuración y consulta del puente Huawei.
+- [x] Pruebas unitarias de cálculos principales.
+- [x] GitHub Actions API 36 / APK debug.
+- [ ] Registro y aprobación real de app Huawei / scopes.
+- [ ] Despliegue HTTPS real del backend Huawei.
+- [ ] Normalización de cada tipo de muestra Huawei en entidades fisiológicas.
+- [ ] Validación FIT con el archivo personal en un runner Android/Gradle.
+- [ ] Compilación Android completa en CI.
+- [ ] Prueba Bluetooth y batería en el Realme físico.
+- [ ] Prueba XOSS física para confirmar RR.
+- [ ] Prueba final del reloj Huawei con cuenta autorizada.
+
+- `ble/BluetoothProtocolAnalyzer.kt`: BLE advertisement scanner, GATT discovery/read/notification observer and event model.
+- `ui/BluetoothAnalyzerScreen.kt`: diagnostic UI and CSV export.
+- `docs/BLUETOOTH_ANALYZER.md`: capture scope, HCI diagnostics and Watch Fit investigation procedure.

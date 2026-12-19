@@ -1,9 +1,4 @@
 package com.athleteperformancelab.fit
 
-data class FitImportResult(
-    val success: Boolean,
-    val fitFileId: Long?,
-    val recordsInserted: Int,
-    val warnings: List<String>,
-    val error: String? = null
-)
+// Archivo de la versión anterior a 0.3.0, neutralizado al subir la reescritura 0.3.0.
+// El conector de GitHub no borra en lote; este archivo puede eliminarse sin efecto.

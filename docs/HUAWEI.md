@@ -36,3 +36,64 @@ Las credenciales y aprobaciones no pueden fabricarse desde el código ni se incl
 
 ## Limitaciones
 La sincronización actual guarda el JSON de ActivityRecord y sus detalles; todavía no normaliza todas las muestras individuales en las tablas de sesiones/FC de APL. El sueño y las métricas diarias fuera del entrenamiento aún no se sincronizan. El resultado depende de los datos disponibles en Huawei Health, permisos, región y scopes aprobados.
+
+## BLE directo (FE86/FE02): qué se escuchó y qué se puede interpretar
+
+Sniffing 2026-12-18 del Huawei Watch Fit (6 servicios, 6 suscribibles, 19 legibles;
+sin servicio estándar de FC 0x180D: el pulso no sale en claro por GATT estándar).
+50 notificaciones FE02, todas tramas LPv2 válidas:
+
+`5A | longitud u16 BE | slice | [flag] | serviceId | commandId | TLV | CRC16-XMODEM`
+
+- Longitud = slice + flag (si hay slice) + payload; total = longitud + 5.
+  CRC16-XMODEM correcto en las 50 tramas.
+- slice 0 = completa; 1 = primera parte, 2 = intermedia, 3 = última (byte flag
+  extra; solo la primera lleva service/cmd). La app reensambla 1→2→3.
+- TLV: tag 1 byte + longitud varint (grupos de 7 bits BE) + valor; hay
+  contenedores anidados (tags >= 0x80).
+- Cifrado: `7C 01 01` marca payload cifrado, `7D` = IV de 16 bytes,
+  `7E` = texto cifrado (16/32/48/144/176 bytes, múltiplos de 16). Sin la clave
+  de sesión negociada en la autenticación, ese contenido NO es interpretable.
+
+Servicios observados: `0x25` MusicControl en claro (p. ej. `25/03` TLV `01=100`,
+`25/02` estado `7F 00 01 86 A0`), `0x0A` descarga de archivos en claro
+(`0A/01`: `66_gps.bin;66_pdr.bin`, efemérides GPS/PDR; `0A/02`: versión 1.0.0,
+220, 2220, 10000; `0A/03`: ceros) y cifrados `0x17` Workout (`17/07`, `17/08`,
+`17/0A`, `17/15`), `0x07` FitnessData (`07/03` en slices, 176 B cifrados;
+`07/0F`, `07/17`, `07/1D`, `07/22`), `0x01` DeviceConfig (`01/38`), `0x0F`,
+`0x16` y `0x18`. Es decir: justo pulso/GPS/zancada/ritmo viajan dentro de los
+bloques 7E cifrados de Workout/FitnessData.
+
+La app decodifica cabecera, longitud, slice, CRC, servicio/comando y TLVs en
+claro (enteros BE, strings, anidados) y marca 7D/7E como no interpretables sin
+clave. No se inventa ningún dato de salud.
+
+### Rutas reales para datos de correr
+
+A) **Protocolo Huawei completo tipo Gadgetbridge**: implementar autenticación
+(HiChain/bonding), negociar clave de sesión, pedir Workout/FitnessData y
+descifrar 7E con el IV 7D. Gadgetbridge soporta el Watch Fit y sincroniza FC
+de workout, velocidad, cadencia, longitud de zancada, tiempo de contacto y
+track GPS. Riesgos: emparejar con otra app puede romper la conexión con Huawei
+Health; para convivir sin reinicio hace falta el ID de cuenta Huawei (17
+dígitos) según la guía de Gadgetbridge, y si no, reinicio de fábrica del reloj.
+Es un proyecto grande (autenticación + parsers de workout), no un parche.
+
+B) **Importar lo ya sincronizado**: Huawei Health → Health Connect/exportación,
+o el puente Health Kit REST descrito arriba. Health Connect (Android 14+
+integrado, antes app) guarda ExerciseSessionRecord + ruta GPS, HeartRateRecord,
+DistanceRecord, SpeedRecord y StepsCadenceRecord; no hay registro propio de
+longitud de zancada: se deriva distancia/pasos. Preparado en la app: botón de
+comprobación de disponibilidad sin dependencia y calculadora ritmo/zancada.
+Pendiente para leer: dependencia `androidx.health.connect:connect-client`,
+permisos `android.permission.health.READ_EXERCISE`, `READ_EXERCISE_ROUTE`,
+`READ_HEART_RATE`, `READ_DISTANCE`, `READ_SPEED`, `READ_STEPS_CADENCE` en el
+manifiesto, flujo de permisos Health Connect y lectura correlacionada por
+ventana de tiempo de la sesión. Depende de que Huawei Health escriba en Health
+Connect en este teléfono; verificarlo antes de invertir en la lectura.
+
+C) **Sin el reloj**: banda XOSS X2 Pro U (FC/RR estándar 0x2A37, ya funciona)
++ GPS del teléfono para distancia/ritmo; zancada = distancia/pasos si se
+cuentan pasos (sensor de pasos del teléfono o cadencia). La calculadora de la
+sección "Datos de correr del Huawei Watch Fit" hace ritmo, velocidad, zancada
+y cadencia desde distancia/tiempo/pasos, sin inventar pasos si faltan.

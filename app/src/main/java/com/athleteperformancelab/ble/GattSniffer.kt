@@ -54,7 +54,8 @@ object GattInterpreter {
         "2a39" to "Heart Rate Control Point", "2a5b" to "CSC Measurement",
         "2a53" to "RSC Measurement", "2a63" to "Cycling Power Measurement",
         "2a6d" to "Pressure", "2a6e" to "Temperature", "2a6f" to "Humidity",
-        "2a9d" to "Weight Measurement", "2ac2" to "Barometric Pressure Trend"
+        "2a9d" to "Weight Measurement", "2ac2" to "Barometric Pressure Trend",
+        "fe02" to "Huawei FE02 (LPv2)"
     )
 
     fun shortUuid(uuid: String): String {
@@ -69,6 +70,8 @@ object GattInterpreter {
         if (bytes.isEmpty()) return "(sin datos)"
         val short = shortUuid(characteristicUuid).removePrefix("0x").lowercase(Locale.US)
         val specific = when (short) {
+            "fe02" -> if (HuaweiPacketDecoder.isHuaweiFrame(bytes))
+                HuaweiPacketDecoder.decode(bytes).describe() else null
             "2a37" -> HeartRatePacketDecoder.decode(bytes)?.let { p ->
                 "FC ${p.bpm} ppm" + if (p.rrMilliseconds.isNotEmpty())
                     " · RR ${p.rrMilliseconds.joinToString { "%.0f".format(it) }} ms" else ""
@@ -119,6 +122,7 @@ class GattSniffer(private val context: Context) {
     private val adapter get() = manager.adapter
     private val main = Handler(Looper.getMainLooper())
     private var gatt: BluetoothGatt? = null
+    private val huaweiReassembler = HuaweiReassembler()
 
     var onStatus: ((String) -> Unit)? = null
     var onEvent: ((SniffEvent) -> Unit)? = null
@@ -256,10 +260,17 @@ class GattSniffer(private val context: Context) {
     }
 
     private fun handleChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+        // Huawei FE02: decodifica la trama y reensambla slices 1→2→3; al llegar
+        // la última parte la interpretación es la del paquete lógico completo.
+        val interpretation = if (GattInterpreter.shortUuid(c.uuid.toString()) == "0xFE02" &&
+            HuaweiPacketDecoder.isHuaweiFrame(value)) {
+            val frame = huaweiReassembler.feed(value)
+            frame.describe() + if (frame.slice == 0 && value[3].toInt() == 3)
+                " (paquete reensamblado de slices)" else ""
+        } else "${GattInterpreter.name(c.uuid.toString())}: ${GattInterpreter.interpret(c.uuid.toString(), value)}"
         emit(SniffEvent(address = g.device.address, serviceUuid = c.service.uuid.toString(),
             characteristicUuid = c.uuid.toString(), operation = "notificación",
-            payloadHex = value.toSniffHex(),
-            interpretation = "${GattInterpreter.name(c.uuid.toString())}: ${GattInterpreter.interpret(c.uuid.toString(), value)}"))
+            payloadHex = value.toSniffHex(), interpretation = interpretation))
     }
 
     /** GATT admite una operación a la vez: cola secuencial suscribir → leer. */

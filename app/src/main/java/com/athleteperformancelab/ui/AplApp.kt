@@ -126,6 +126,7 @@ fun AplApp() {
                 }
             }
             item { BluetoothAnalyzerScreen() }
+            item { RunningDataRoutes() }
             item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

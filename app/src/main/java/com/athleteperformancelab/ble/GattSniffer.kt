@@ -60,8 +60,10 @@ data class SniffEvent(
     /** Bloque completo para el .txt de sesión (sin límite de memoria). */
     fun toDeepText(): String = buildString {
         append(toLine())
-        if (direction.isNotEmpty() || length > 0 || commandKey.isNotEmpty())
-            append("\n  dir=$direction len=$length cmd=$commandKey epochMs=$timestampEpochMs")
+        // this@SniffEvent.length: dentro de buildString, `length` a secas es
+        // el largo del StringBuilder receptor, no el del evento.
+        if (direction.isNotEmpty() || this@SniffEvent.length > 0 || commandKey.isNotEmpty())
+            append("\n  dir=$direction len=${this@SniffEvent.length} cmd=$commandKey epochMs=$timestampEpochMs")
         if (detail.isNotEmpty())
             detail.lineSequence().forEach { append("\n  ").append(it) }
     }

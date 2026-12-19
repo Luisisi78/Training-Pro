@@ -33,8 +33,8 @@ class DeepCaptureTest {
         assertEquals(0x01, changes[0].after)
         assertTrue(DeepCapture.describeDiff(a, b).contains("[8] 64->01"))
         assertTrue(DeepCapture.describeDiff(a, a).contains("idéntico"))
-        // Longitudes distintas: byte ausente como --
-        assertTrue(DeepCapture.describeDiff(a, a + 0x7F).contains("[9] -->7F"))
+        // Longitudes distintas: byte ausente como -- (con la flecha -> queda --->)
+        assertTrue(DeepCapture.describeDiff(a, a + 0x7F).contains("[9] --->7F"))
     }
 
     @Test

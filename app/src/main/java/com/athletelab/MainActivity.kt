@@ -37,6 +37,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -497,7 +500,8 @@ private fun StrataRunApp(
                                 samples.map { (it.first - origin) / 1000f }
                             )
                         },
-                        modifier = Modifier.fillMaxWidth().height(190.dp)
+                        modifier = Modifier.fillMaxWidth().height(190.dp),
+                        valueUnit = "bpm"
                     )
                 } else EmptyState("No hay suficientes muestras de frecuencia cardíaca.")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -517,8 +521,11 @@ private fun StrataRunApp(
         item {
             PanelCard {
                 SectionTitle("Ritmo / velocidad", "Ritmo derivado de velocidad o distancia y timestamps válidos")
-                if (paceSeries.size >= 2) SingleMetricChart(paceSeries, Emerald, "min/km", Modifier.fillMaxWidth().height(170.dp), invert = true)
-                else EmptyState("No hay velocidad o timestamps suficientes para calcular el ritmo.")
+                if (paceSeries.size >= 2) {
+                    SingleMetricChart(paceSeries, Emerald, "min/km", Modifier.fillMaxWidth().height(170.dp), invert = true)
+                    val speedSeries = paceSeries.map { if (it > 0f) 3600f / it else 0f }
+                    SingleMetricChart(speedSeries, Cyan, "km/h", Modifier.fillMaxWidth().height(150.dp))
+                } else EmptyState("No hay velocidad o timestamps suficientes para calcular el ritmo.")
             }
         }
         item {
@@ -726,7 +733,7 @@ private fun StrataRunApp(
 
 private data class ChartLine(val label: String, val values: List<Float>, val color: Color, val xValues: List<Float>? = null)
 
-@Composable private fun MultiLineChart(lines: List<ChartLine>, modifier: Modifier = Modifier) {
+@Composable private fun MultiLineChart(lines: List<ChartLine>, modifier: Modifier = Modifier, valueUnit: String = "") {
     val all = lines.flatMap { it.values }.filter { it.isFinite() }
     if (all.isEmpty()) { EmptyState("Sin datos suficientes para graficar."); return }
     val minV = all.minOrNull() ?: 0f
@@ -734,23 +741,49 @@ private data class ChartLine(val label: String, val values: List<Float>, val col
     val useTimeAxis = lines.all { it.xValues != null && it.xValues.size == it.values.size }
     val minX = if (useTimeAxis) lines.flatMap { it.xValues.orEmpty() }.minOrNull() ?: 0f else 0f
     val maxX = if (useTimeAxis) (lines.flatMap { it.xValues.orEmpty() }.maxOrNull() ?: 1f).let { if (it == minX) minX + 1f else it } else 1f
+    var selectedFraction by remember(lines) { mutableStateOf<Float?>(null) }
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().weight(1f)) {
-            repeat(4) { i ->
-                val y = size.height * i / 3f
-                drawLine(Border, Offset(0f, y), Offset(size.width, y), 1f)
+        selectedFraction?.let { fraction ->
+            val rows = lines.mapNotNull { line ->
+                if (line.values.isEmpty()) null else {
+                    val idx = if (useTimeAxis) {
+                        val targetX = minX + (maxX - minX) * fraction
+                        line.xValues!!.indices.minByOrNull { abs(line.xValues[it] - targetX) } ?: 0
+                    } else (fraction * (line.values.size - 1)).roundToInt().coerceIn(line.values.indices)
+                    "${line.label}: ${"%.1f".format(Locale.US, line.values[idx])}${if (valueUnit.isNotBlank()) " $valueUnit" else ""}"
+                }
             }
+            Text(rows.joinToString("   ·   "), color = White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+            if (useTimeAxis) Text("Tiempo: ${"%.0f".format(Locale.US, minX + (maxX - minX) * fraction)} s", color = Muted, style = MaterialTheme.typography.labelSmall)
+        } ?: Text("Toca o desliza sobre la gráfica para consultar cada muestra", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Canvas(Modifier.fillMaxWidth().weight(1f)
+            .pointerInput(lines) { detectTapGestures { selectedFraction = (it.x / size.width).coerceIn(0f, 1f) } }
+            .pointerInput(lines) { detectDragGestures(onDragStart = { selectedFraction = (it.x / size.width).coerceIn(0f, 1f) }) { change, _ -> selectedFraction = (change.position.x / size.width).coerceIn(0f, 1f); change.consume() } }
+        ) {
+            repeat(4) { i -> drawLine(Border, Offset(0f, size.height * i / 3f), Offset(size.width, size.height * i / 3f), 1f) }
             lines.forEach { line ->
-                val values = line.values
-                if (values.size >= 2) {
+                if (line.values.size >= 2) {
                     val path = Path()
-                    values.forEachIndexed { index, v ->
-                        val x = if (useTimeAxis) size.width * ((line.xValues!![index] - minX) / (maxX - minX)) else if (values.size <= 1) 0f else size.width * index / (values.size - 1)
+                    line.values.forEachIndexed { index, v ->
+                        val x = if (useTimeAxis) size.width * ((line.xValues!![index] - minX) / (maxX - minX)) else size.width * index / (line.values.size - 1)
                         val y = size.height - ((v - minV) / (maxV - minV)) * size.height
                         if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     drawPath(path, line.color, style = Stroke(width = 3f))
                 }
+            }
+            selectedFraction?.let { fraction ->
+                val x = size.width * fraction
+                drawLine(Cyan, Offset(x, 0f), Offset(x, size.height), 2f)
+                lines.forEach { line -> if (line.values.isNotEmpty()) {
+                    val idx = if (useTimeAxis) {
+                        val targetX = minX + (maxX - minX) * fraction
+                        line.xValues!!.indices.minByOrNull { abs(line.xValues[it] - targetX) } ?: 0
+                    } else (fraction * (line.values.size - 1)).roundToInt().coerceIn(line.values.indices)
+                    val xPoint = if (useTimeAxis) size.width * ((line.xValues!![idx] - minX) / (maxX - minX)) else size.width * idx / (line.values.size - 1).coerceAtLeast(1)
+                    val y = size.height - ((line.values[idx] - minV) / (maxV - minV)) * size.height
+                    drawCircle(line.color, 7f, Offset(xPoint, y)); drawCircle(White, 3f, Offset(xPoint, y))
+                } }
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -762,19 +795,30 @@ private data class ChartLine(val label: String, val values: List<Float>, val col
     }
 }
 
-
 @Composable private fun SingleMetricChart(
     values: List<Float>, color: Color, unit: String, modifier: Modifier = Modifier, invert: Boolean = false
 ) {
     if (values.size < 2) { EmptyState("Datos insuficientes."); return }
     val minV = values.minOrNull() ?: 0f
     val maxV = values.maxOrNull()?.let { if (it == minV) it + 1f else it } ?: 1f
+    var selectedIndex by remember(values) { mutableStateOf<Int?>(null) }
+    fun valueLabel(v: Float): String = when (unit) {
+        "min/km" -> pace(v.toDouble())
+        "km/h" -> "${"%.2f".format(Locale.US, v)} km/h"
+        "bpm" -> "${"%.0f".format(Locale.US, v)} bpm"
+        "m" -> "${"%.1f".format(Locale.US, v)} m"
+        "spm" -> "${"%.0f".format(Locale.US, v)} spm"
+        else -> "${"%.2f".format(Locale.US, v)} $unit"
+    }
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().weight(1f)) {
-            repeat(4) { i ->
-                val y = size.height * i / 3f
-                drawLine(Border, Offset(0f, y), Offset(size.width, y), 1f)
-            }
+        selectedIndex?.let { idx ->
+            Text("Muestra ${idx + 1} / ${values.size}     ${valueLabel(values[idx])}", color = White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+        } ?: Text("Toca o desliza sobre la gráfica para consultar cada muestra", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Canvas(Modifier.fillMaxWidth().weight(1f)
+            .pointerInput(values) { detectTapGestures { selectedIndex = ((it.x / size.width) * (values.size - 1)).roundToInt().coerceIn(values.indices) } }
+            .pointerInput(values) { detectDragGestures(onDragStart = { selectedIndex = ((it.x / size.width) * (values.size - 1)).roundToInt().coerceIn(values.indices) }) { change, _ -> selectedIndex = ((change.position.x / size.width) * (values.size - 1)).roundToInt().coerceIn(values.indices); change.consume() } }
+        ) {
+            repeat(4) { i -> drawLine(Border, Offset(0f, size.height * i / 3f), Offset(size.width, size.height * i / 3f), 1f) }
             val path = Path()
             values.forEachIndexed { i, value ->
                 val x = size.width * i / (values.size - 1)
@@ -784,6 +828,14 @@ private data class ChartLine(val label: String, val values: List<Float>, val col
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             drawPath(path, color, style = Stroke(width = 3f))
+            selectedIndex?.let { idx ->
+                val x = size.width * idx / (values.size - 1)
+                var fraction = (values[idx] - minV) / (maxV - minV)
+                if (invert) fraction = 1f - fraction
+                val y = size.height - fraction * size.height
+                drawLine(Cyan, Offset(x, 0f), Offset(x, size.height), 2f)
+                drawCircle(color, 8f, Offset(x, y)); drawCircle(White, 3f, Offset(x, y))
+            }
         }
         Text("$unit · mín ${"%.1f".format(Locale.US, minV)} · máx ${"%.1f".format(Locale.US, maxV)}", color = Muted, style = MaterialTheme.typography.labelSmall)
     }

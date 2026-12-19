@@ -49,6 +49,7 @@ fun ConnectedDevicesSniffer() {
     val events = remember { mutableStateListOf<SniffEvent>() }
     var status by remember { mutableStateOf("Actualiza para ver los ya conectados/emparejados.") }
     var sniffingAddress by remember { mutableStateOf<String?>(null) }
+    var statsLine by remember { mutableStateOf("") }
 
     val requiredPermissions = remember {
         buildList {
@@ -71,27 +72,44 @@ fun ConnectedDevicesSniffer() {
     ) { result ->
         if (result.values.all { it }) refresh() else status = "Faltan permisos Bluetooth."
     }
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
-        if (uri != null) {
-            val snapshot = events.toList()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    (context.contentResolver.openOutputStream(uri)
-                        ?: error("No se pudo abrir el archivo de destino"))
-                        .bufferedWriter().use { w -> snapshot.forEach { w.write(it.toLine()); w.newLine() } }
-                    withContext(Dispatchers.Main) { status = "Exportados ${snapshot.size} eventos." }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) { status = "Error al exportar: ${e.message}" }
+    fun exportTo(uri: android.net.Uri?, jsonl: Boolean) {
+        if (uri == null) return
+        val sessionFile = if (jsonl) sniffer.sessionJsonlFile else sniffer.sessionTxtFile
+        val snapshot = events.toList()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                (context.contentResolver.openOutputStream(uri)
+                    ?: error("No se pudo abrir el archivo de destino")).use { out ->
+                    if (sessionFile != null && sessionFile.exists() && sessionFile.length() > 0) {
+                        sessionFile.inputStream().use { it.copyTo(out) }
+                    } else {
+                        out.bufferedWriter().use { w ->
+                            snapshot.forEach {
+                                w.write(if (jsonl) it.toJsonl() else it.toDeepText()); w.newLine()
+                            }
+                        }
+                    }
                 }
+                withContext(Dispatchers.Main) {
+                    status = "Exportada sesión ${if (jsonl) ".jsonl" else ".txt"} " +
+                        "(${sniffer.stats.totalPackets} paquetes)."
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { status = "Error al exportar: ${e.message}" }
             }
         }
     }
+    val exportTxtLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri -> exportTo(uri, jsonl = false) }
+    val exportJsonlLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> exportTo(uri, jsonl = true) }
 
     DisposableEffect(sniffer) {
         sniffer.onStatus = { status = it }
         sniffer.onEvent = { event -> events.add(event); if (events.size > 1000) events.removeAt(0) }
+        sniffer.onStats = { statsLine = it }
         onDispose { sniffer.disconnect() }
     }
     LaunchedEffect(Unit) { if (missing().isEmpty()) refresh() }
@@ -99,11 +117,15 @@ fun ConnectedDevicesSniffer() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Ya conectados / emparejados", style = MaterialTheme.typography.titleMedium)
         Text(
-            "El sniffing abre la conexión GATT de esta app, se suscribe a todo notify/indicate " +
-                "y registra cada valor en crudo con su interpretación. No intercepta datos de otras apps.",
+            "Captura profunda byte por byte: inventario GATT completo, cada paquete con offsets, " +
+                "ASCII, diff contra el anterior del mismo comando, anuncios BLE y sesión larga en " +
+                "archivo (.txt + .jsonl). Solo la conexión de esta app; no intercepta otras apps " +
+                "ni rompe cifrado. Mantén la app abierta durante la sesión.",
             style = MaterialTheme.typography.bodySmall
         )
         Text(status, style = MaterialTheme.typography.bodySmall)
+        if (statsLine.isNotEmpty())
+            Text(statsLine, style = MaterialTheme.typography.labelSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 val m = missing()
@@ -137,11 +159,18 @@ fun ConnectedDevicesSniffer() {
         }
         if (events.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { exportLauncher.launch("sniffing-gatt.txt") }) {
-                    Text("Exportar registro (${events.size})")
+                OutlinedButton(onClick = { exportTxtLauncher.launch("sniffing-gatt.txt") }) {
+                    Text("Exportar .txt")
                 }
-                OutlinedButton(onClick = { events.clear() }) { Text("Limpiar") }
+                OutlinedButton(onClick = { exportJsonlLauncher.launch("sniffing-gatt.jsonl") }) {
+                    Text("Exportar .jsonl")
+                }
+                OutlinedButton(onClick = { events.clear() }) { Text("Limpiar vista") }
             }
+            Text(
+                "La vista guarda los últimos 1000 eventos; el archivo de sesión no tiene ese límite.",
+                style = MaterialTheme.typography.labelSmall
+            )
             Text("Datos recibidos", style = MaterialTheme.typography.titleMedium)
             events.takeLast(30).reversed().forEach { event ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -154,6 +183,11 @@ fun ConnectedDevicesSniffer() {
                     if (event.payloadHex.isNotBlank()) Text(event.payloadHex, style = MaterialTheme.typography.bodySmall)
                     if (event.interpretation.isNotBlank())
                         Text(event.interpretation, style = MaterialTheme.typography.bodySmall)
+                    if (event.detail.isNotBlank())
+                        Text(
+                            event.detail.lineSequence().take(6).joinToString("\n"),
+                            style = MaterialTheme.typography.labelSmall
+                        )
                 }
                 HorizontalDivider()
             }

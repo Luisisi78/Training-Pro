@@ -97,3 +97,42 @@ C) **Sin el reloj**: banda XOSS X2 Pro U (FC/RR estándar 0x2A37, ya funciona)
 cuentan pasos (sensor de pasos del teléfono o cadencia). La calculadora de la
 sección "Datos de correr del Huawei Watch Fit" hace ritmo, velocidad, zancada
 y cadencia desde distancia/tiempo/pasos, sin inventar pasos si faltan.
+
+## Captura profunda byte por byte (sniffing)
+
+Autorizado por Lis el 2026-12-18 para mejorar el sistema con más datos del
+Watch Fit. El sniffing del Centro de dispositivos ahora registra:
+
+- **Inventario GATT completo** al descubrir servicios: servicios (primario/
+  secundario, incluidos), características con propiedades y permisos,
+  descriptores con permisos; después lee valores iniciales de características
+  legibles y de descriptores (incluido CCCD tras suscribir).
+- **Cada paquete** (notificación, lectura, escritura TX de esta app, lectura
+  de descriptor, anuncio): timestamp epoch ms, dirección RX/TX, UUID de
+  servicio/característica, longitud, hex byte por byte con offsets
+  (`00:5A 01:00 ...`), volcado 16 B/línea con columna ASCII, **diff contra el
+  paquete anterior del mismo comando** (bytes que cambian, p. ej. `[8] 64->01`)
+  y decodificación Huawei LPv2/TLV/CRC con reensamblado de slices (el paquete
+  reensamblado también se vuelca byte por byte).
+- **Anuncios BLE** del dispositivo durante la sesión: RSSI, TX power, PHY,
+  conectable, nombre y estructuras AD parseadas (manufacturer data con
+  companyId, service data, UUIDs) con el registro crudo completo. Anuncios
+  idénticos se registran 1 cada 2 s y los omitidos se cuentan en el resumen.
+- **Sesión larga en archivo**: `files/sniffing/sniff-<fecha>-<MAC>.txt`
+  (profundo) y `.jsonl` (un JSON por evento), append con flush por evento, sin
+  el límite de 1000 eventos de la vista. Exportables desde la UI en ambos
+  formatos. Contadores paquetes/bytes por comando visibles en pantalla y en
+  el evento `resumen` al detener. MTU 517 solicitado, RSSI de conexión cada
+  5 s y parámetros de conexión registrados.
+- Mantén la app abierta: no hay servicio en primer plano para el sniffing, si
+  Android mata el proceso la sesión se corta (lo ya escrito en archivo queda).
+
+### Límite (no negociable por código)
+
+Esto captura mejor lo que la conexión GATT de esta app y su escáner ya
+reciben. **No** intercepta el tráfico de Huawei Health ni de otras apps
+(Android las aísla; cada app tiene su conexión) y **no** rompe cifrado: los
+bloques `7E` (Workout `0x17`, FitnessData `0x07`, etc.) sin la clave de sesión
+de una autenticación completa siguen no interpretables. El diff byte por byte
+sí permite ver qué offsets cambian entre paquetes del mismo comando en claro
+y confirmar que los cifrados cambian por completo (IV distinto cada vez).

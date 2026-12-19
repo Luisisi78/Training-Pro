@@ -1,9 +1,20 @@
-# Estado de verificación de la entrega
+# Estado de esta entrega
 
-- Se analizaron los archivos aportados de forma independiente y se registraron los resultados en `docs/ANALISIS_ARCHIVOS_USUARIO.md`.
-- Se compilaron con `kotlinc` los modelos de dominio y el motor de métricas; las pruebas smoke de ritmo, sRPE y CTL pasaron.
-- No se pudo ejecutar una compilación Android completa en el entorno de generación: no tiene Android SDK ni Gradle instalado y no pudo descargar dependencias por falta de acceso de red desde el contenedor.
-- La compilación de Android queda automatizada en `.github/workflows/android-build.yml`. El primer push a GitHub ejecutará pruebas y `assembleDebug`, y publicará el APK como artifact.
-- El ZIP contiene el código fuente y scripts de compilación, no un APK precompilado.
+Versión: 1.1.0 — UI StrataRun Lab ampliada
 
-Antes de usar los resultados para tomar decisiones de carga, contrasta las métricas con los archivos originales y revisa las advertencias de cada fuente. El importador FIT incluido es una implementación inicial de los mensajes estándar de actividad; para compatibilidad total con cualquier variante FIT, la siguiente iteración debe pasar un conjunto amplio de conformidad con el SDK oficial de Garmin.
+Cambios:
+- UI Android rediseñada con la paleta y jerarquía visual del HTML de referencia.
+- Dashboard con KPIs, PMC estimado y tendencia de distancia.
+- Gestión del historial con búsqueda y eliminación.
+- Eliminación individual o de toda una sesión multifuente vinculada.
+- Análisis de sesión con mapa GPS, gráficas de FC, altitud, ritmo y cadencia.
+- Zonas de FC y reconstrucción de parciales por kilómetro.
+- Configuración local de FC máxima y FC de reposo.
+- Exportación CSV/PDF conservada.
+- Mapa basado en osmdroid/OpenStreetMap; teselas requieren internet.
+- Room mantiene la versión de esquema 1; no se agregaron columnas ni se requiere migración.
+
+Validación:
+- Se revisaron estáticamente las modificaciones de Kotlin, Room, Gradle y Manifest.
+- No se pudo ejecutar una compilación Android en el entorno de generación por ausencia de Android SDK/Gradle.
+- GitHub Actions compila el proyecto y publica el APK debug.

@@ -33,6 +33,8 @@ data class TrackPointEntity(
     @Query("SELECT * FROM activities WHERE id=:id LIMIT 1") suspend fun byId(id: Long): ActivityEntity?
     @Query("SELECT * FROM activities WHERE sessionGroupId=:groupId ORDER BY id") suspend fun byGroup(groupId: String): List<ActivityEntity>
     @Query("UPDATE activities SET sessionGroupId=:groupId WHERE id=:id") suspend fun setGroup(id: Long, groupId: String)
+    @Query("DELETE FROM trackpoints WHERE activityId=:id") suspend fun deletePoints(id: Long)
+    @Query("DELETE FROM activities WHERE id=:id") suspend fun deleteActivity(id: Long)
 }
 
 @Database(entities = [ActivityEntity::class, TrackPointEntity::class], version = 1, exportSchema = true)
@@ -52,6 +54,15 @@ class ActivityRepository(private val dao: ActivityDao) {
         val id = dao.insertActivity(ActivityEntity(sourceName=name.ifBlank { "Entrenamiento manual" }, format="MANUAL", sourceDevice="Registro manual", startEpochMs=System.currentTimeMillis(), durationSec=durationMinutes?.times(60.0), distanceM=distanceKm?.times(1000.0), avgHr=avgHr?.toDouble(), minHr=null, maxHr=null, avgCadence=null, elevationGainM=null, pointCount=0, warnings="Registro manual; no hay series temporales." + (rpe?.let { " RPE=$it; sRPE=${(durationMinutes ?: 0.0)*it}." } ?: "")))
         return id
     }
+    suspend fun deleteActivity(id: Long, entireSessionGroup: Boolean = false) {
+        val selected = dao.byId(id) ?: return
+        val targets = if (entireSessionGroup && selected.sessionGroupId != null) dao.byGroup(selected.sessionGroupId).map { it.id } else listOf(id)
+        targets.forEach { target ->
+            dao.deletePoints(target)
+            dao.deleteActivity(target)
+        }
+    }
+
     suspend fun groupFor(id: Long): List<Pair<ActivityEntity,List<TrackPointEntity>>> {
         val selected=dao.byId(id) ?: return emptyList()
         val sources=selected.sessionGroupId?.let { dao.byGroup(it) } ?: listOf(selected)

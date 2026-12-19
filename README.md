@@ -1,96 +1,67 @@
-# AthleteLab
+# StrataRun Lab — Android
 
-Aplicación Android offline-first para importar, conservar y analizar entrenamientos de carrera. Proyecto Kotlin + Jetpack Compose + Room. No requiere cuenta, backend ni conexión para consultar el historial.
+Aplicación Android local para análisis de entrenamiento de carrera. La interfaz toma como referencia visual el HTML proporcionado por el usuario: fondo `#0b0f17`, paneles `#131926`, acento cian `#06b6d4`, verde `#10b981`, ámbar `#f59e0b` y tarjetas con bordes discretos.
 
-## Estado de esta entrega
+## Funciones de esta versión
 
-Incluye:
-- Importador local FIT y GPX mediante Android Storage Access Framework.
-- Decodificador FIT basado en definiciones de mensajes y tipos base del protocolo.
-- Lector GPX con extensiones de FC/cadencia cuando están presentes.
-- Persistencia Room de resumen y puntos de track.
-- Detección básica de duplicados y advertencias de calidad.
-- Dashboard, historial y pantalla de indicadores.
-- Exportación de resúmenes a CSV.
-- Funciones analíticas iniciales y pruebas unitarias.
-- GitHub Actions para pruebas y APK debug.
+- Importación local de archivos FIT y GPX mediante Android Storage Access Framework.
+- Persistencia en SQLite con Room: actividades y puntos de telemetría.
+- Detección heurística de posibles fuentes de una misma sesión.
+- Conservación de los registros de cada fuente por separado.
+- Dashboard con volumen semanal, elevación, eficiencia y carga estimada.
+- Historial con búsqueda.
+- Eliminación de actividad, incluyendo elección entre eliminar una fuente o toda una sesión vinculada.
+- Vista de sesión con mapa GPS, marcadores de inicio/fin, frecuencia cardíaca, altitud, ritmo, cadencia, zonas y parciales.
+- Superposición de frecuencia cardíaca de fuentes vinculadas usando timestamps originales.
+- Perfil de FC máxima y FC de reposo configurable.
+- Registro manual de entrenamiento.
+- Exportación de resumen CSV y reporte PDF.
+- Compilación automatizada mediante GitHub Actions.
 
-No incluye todavía sincronización Bluetooth directa con Huawei, Gadgetbridge ni API de Strava; tampoco HRV real sin RR/IBI, ni predicción individual calibrada. Esas funciones requieren datos y validación específicos.
+## Abrir y compilar
 
-## Requisitos
+1. Descomprime el ZIP.
+2. Abre la carpeta `StrataRunLab` en Android Studio.
+3. Usa JDK 17.
+4. Deja que Android Studio sincronice Gradle y descargue dependencias.
+5. Ejecuta `app` en un dispositivo Android o emulador.
 
-- Android Studio compatible con Android Gradle Plugin 8.13.2.
-- JDK 17.
-- Android SDK 36.
-- Gradle Wrapper incluido.
+También puedes subir la carpeta completa a GitHub. El workflow `.github/workflows/android-build.yml` compila pruebas y APK debug, y publica `StrataRunLab-debug-apk` como artefacto.
 
-## Compilar
+## Mapas
 
-En Android Studio: abrir la carpeta raíz, esperar la sincronización de Gradle y ejecutar `app`.
+Los puntos GPS y las actividades se guardan localmente. El mapa base utiliza teselas de OpenStreetMap a través de osmdroid y requiere conexión a internet para descargar teselas que aún no estén en caché. La ruta GPS se muestra con marcadores de inicio y fin.
 
-En Linux/macOS:
+Respeta la política de uso del proveedor de teselas. No se incluye un paquete cartográfico offline.
 
-```bash
-chmod +x gradlew
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
-```
+## Calidad de datos y límites científicos
 
-APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+- Los campos que no existan en el archivo permanecen como no disponibles.
+- Los sensores vinculados no se promedian automáticamente.
+- La gráfica multifuente de FC usa timestamps originales.
+- La elevación positiva se toma del resumen importado; la gráfica muestra las muestras de altitud disponibles.
+- El ritmo se deriva de velocidad o de distancia/tiempo cuando las muestras permiten calcularlo.
+- Los parciales se reconstruyen con distancia acumulada o GPS; se omiten si la información no es suficiente.
+- CTL/ATL/TSB usan TRIMP aproximado a partir de FC media, duración y parámetros configurados. Son estimaciones y no una medición de fatiga.
+- HRV requiere intervalos RR/IBI válidos. No se infiere de la FC.
+- VDOT es un índice de rendimiento; no equivale a VO₂max de laboratorio.
+- El ACWR no se usa como predictor individual de lesiones.
 
-## Importar entrenamientos
+## Importación y borrado
 
-En Inicio → Importar FIT / GPX. Selecciona archivos exportados desde XOSS, Huawei Health, Strava u otra fuente. La app copia los datos decodificados a su base SQLite privada. Los archivos originales no se modifican.
+Cada archivo importado se guarda como una fuente. Cuando dos archivos parecen representar la misma sesión, pueden quedar vinculados. En ese caso, al eliminar se puede escoger:
+- eliminar solo el archivo/fuente seleccionada; o
+- eliminar toda la sesión vinculada.
 
-## Notas de integridad científica
+La eliminación borra la actividad y sus puntos asociados de la base local. No existe papelera ni recuperación automática.
 
-- La ausencia de un campo se almacena como `null`, nunca como cero sintético.
-- La FC media se calcula únicamente con muestras válidas de 30–240 bpm.
-- La cadencia cero se excluye de promedios.
-- Los timestamps con huecos o duplicados generan avisos.
-- La distancia GPX se calcula por Haversine entre puntos GPS.
-- La altitud GPX es la elevación reportada por el archivo; no se corrige automáticamente.
-- HRV requiere intervalos RR/IBI. Una serie de FC en bpm no es HRV.
-- VDOT es un índice de rendimiento, no una medición clínica de VO2max.
-- TRIMP requiere FC media, reposo y máxima configuradas; la interfaz todavía no incluye el formulario de perfil para introducirlas.
-- CTL/ATL/TSB son funciones del motor, pero la acumulación longitudinal por calendario se implementará en una siguiente iteración.
+## Estructura
 
-## Formatos
+- `app/src/main/java/com/athletelab/data`: importación y persistencia.
+- `app/src/main/java/com/athletelab/analytics`: modelos analíticos.
+- `app/src/main/java/com/athletelab`: UI, pantallas, gráficos y mapa.
+- `docs`: notas de arquitectura y metodología.
 
-### FIT
+## Estado de validación
 
-Lee mensajes de actividad y campos estándar de record: timestamp, lat/lon, altitude, heart rate, cadence, distance, speed, power y temperature. Los mensajes developer fields se saltan de forma segura; aún no se decodifican sus definiciones semánticas.
-
-### GPX
-
-Lee trackpoints, elevación, tiempo y extensiones comunes `hr` y `cad`. El parser está preparado para GPX con namespace.
-
-## Arquitectura
-
-- `data/ActivityImporter.kt`: importación FIT/GPX.
-- `data/Database.kt`: entidades Room, DAO y repositorio.
-- `domain/Models.kt`: modelos normalizados.
-- `analytics/TrainingAnalytics.kt`: fórmulas y validaciones.
-- `MainActivity.kt`: UI Compose, selección de archivos y exportación CSV.
-
-## Próximas fases
-
-1. Pruebas de conformidad FIT con Garmin FIT SDK y fixtures públicos.
-2. Decodificación de developer fields y HRV/RR cuando exista.
-3. Editor de perfil: FC reposo/máxima, zonas, masa corporal y pruebas.
-4. Sincronización multi-dispositivo por offset y correlación de señales.
-5. Carga longitudinal, distribución de intensidad y reportes PDF.
-6. Comparación de entrenamientos equivalentes y modelos de rendimiento calibrados.
-7. Integraciones autorizadas con Gadgetbridge/Strava.
-
-## Privacidad
-
-No se envían datos a servidores. Room guarda los datos en el almacenamiento privado de la aplicación. Desinstalar la app puede eliminar la base local; exporta CSV y conserva los archivos originales como respaldo.
-
-### Sincronización de fuentes
-
-La primera versión agrupa importaciones que coinciden en una ventana temporal de ±120 s, distancia dentro de 3% y punto GPS inicial a menos de 150 m. En el detalle de sesión muestra una superposición de series de FC conservando cada fuente y sus timestamps. Es un emparejamiento heurístico inicial: el usuario debe revisar las fuentes sincronizadas antes de usar sus datos para conclusiones fisiológicas.
-
-### Reportes y registro manual
-
-Se pueden crear registros manuales con distancia, duración, FC media y RPE; exportar el historial resumido a CSV y generar un PDF local con las sesiones. El PDF actual es un resumen tabular, no el informe científico longitudinal completo descrito en el roadmap.
+El código y la configuración de compilación se prepararon para Android Studio/GitHub Actions. En el entorno de generación no está instalado Android SDK ni Gradle, por lo que no se afirma que el APK haya sido compilado aquí. La compilación verificable se ejecuta en Android Studio o GitHub Actions.

@@ -30,7 +30,8 @@ data class HuaweiTlv(val tag: Int, val value: ByteArray) {
     }
 
     fun printableString(): String? {
-        if (value.isEmpty()) return null
+        // 1 byte imprimible (p. ej. 0x64=100='d') es un entero, no un string.
+        if (value.size < 2) return null
         if (!value.all { (it.toInt() and 0xFF) in 32..126 }) return null
         return value.toString(Charsets.US_ASCII)
     }

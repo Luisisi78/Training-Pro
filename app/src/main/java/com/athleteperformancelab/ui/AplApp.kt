@@ -120,6 +120,8 @@ fun AplApp() {
                             }
                         }
                         Text("Dispositivo seleccionado: ${selected?.name ?: "Ninguno"}")
+                        HorizontalDivider()
+                        ConnectedDevicesSniffer()
                     }
                 }
             }

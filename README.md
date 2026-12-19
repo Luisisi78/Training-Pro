@@ -1,64 +1,96 @@
-# Athlete Performance Lab 0.3.0
+# AthleteLab
 
-Aplicación Android nativa sin IA para monitorización BLE de frecuencia cardíaca, importación FIT, registro local y sincronización de actividades Huawei Health Kit mediante un puente REST privado.
+Aplicación Android offline-first para importar, conservar y analizar entrenamientos de carrera. Proyecto Kotlin + Jetpack Compose + Room. No requiere cuenta, backend ni conexión para consultar el historial.
 
-## Bluetooth Protocol Analyzer (0.3.0)
+## Estado de esta entrega
 
-The app now includes a BLE diagnostic screen for nearby advertisements and GATT exploration performed by ATHLETE PERFORMANCE LAB itself. It can enumerate accessible services/characteristics, read characteristics marked READ, subscribe to permitted notifications/indications, log events and export CSV. It is not a system-wide Bluetooth interceptor and cannot inspect Huawei Health's private connection from an ordinary Android app. See [`docs/BLUETOOTH_ANALYZER.md`](docs/BLUETOOTH_ANALYZER.md) for the test procedure and HCI snoop limitations.
+Incluye:
+- Importador local FIT y GPX mediante Android Storage Access Framework.
+- Decodificador FIT basado en definiciones de mensajes y tipos base del protocolo.
+- Lector GPX con extensiones de FC/cadencia cuando están presentes.
+- Persistencia Room de resumen y puntos de track.
+- Detección básica de duplicados y advertencias de calidad.
+- Dashboard, historial y pantalla de indicadores.
+- Exportación de resúmenes a CSV.
+- Funciones analíticas iniciales y pruebas unitarias.
+- GitHub Actions para pruebas y APK debug.
 
-## Qué incluye esta entrega
+No incluye todavía sincronización Bluetooth directa con Huawei, Gadgetbridge ni API de Strava; tampoco HRV real sin RR/IBI, ni predicción individual calibrada. Esas funciones requieren datos y validación específicos.
 
-### Android
-- Kotlin + Jetpack Compose.
-- Android 16 / API 36, minSdk 26.
-- Bluetooth LE scan sin filtro de advertisement para no descartar sensores que no anuncien el UUID.
-- Conexión GATT al servicio Heart Rate estándar (0x180D) y característica 0x2A37.
-- Decodificación de BPM y RR incluidos en el paquete BLE.
-- Foreground Service `connectedDevice` durante sesiones iniciadas desde la app.
-- Reconexión con backoff mientras la sesión permanece activa.
-- Persistencia Room de sesiones y muestras FC/RR.
-- Visualización de última muestra recibida.
-- Importación FIT con el SDK oficial Garmin FIT Java 21.218.0.
-- Conservación del archivo original en almacenamiento privado y del mensaje/campo decodificado en Room como JSON, incluidos campos de desarrollador que el SDK expone.
-- Resumen de records, laps, sesiones, FC, distancia, velocidad, cadencia y RR FIT cuando esos campos existan.
-- Cálculos deterministas: RMSSD, LnRMSSD, SDNN, pNN50, SD1/SD2, Edwards TRIMP, sRPE, EWMA 7/28, monotonía, strain, HRR60, tiempo en zonas y desacoplamiento aeróbico.
-- Configuración del puente Huawei cifrada con Android Keystore.
-- Sin IA, LLM, chatbot ni envío a servicios generativos.
+## Requisitos
 
-## Estado real / límites
-
-**XOSS:** la implementación BLE utiliza el perfil estándar. No se ha probado físicamente en tu unidad XOSS X2 Pro U. RR solo se guarda si el sensor realmente lo transmite. La reconexión no puede impedir que Android/realme mate el proceso o que el sensor pierda señal.
-
-**FIT:** se utiliza el SDK oficial Garmin y se decodifican los mensajes/campos estándar y de desarrollador que el SDK expone. Los campos conservan nombre, unidad, validez y valores según el perfil FIT. No todos los archivos contienen GPS, ritmo, RR, potencia, dinámica o VFC. Las métricas calculadas dependen de esos campos. No se ha ejecutado el decoder en este entorno contra el FIT personal del usuario ni se ha verificado el APK mediante Android SDK.
-
-**Huawei:** la aplicación ahora tiene un cliente para el puente REST y una pantalla para configurar URL HTTPS y API key. El backend inicia OAuth, guarda tokens cifrados y consulta `activityRecords` de hasta 31 días. Esto requiere cuenta Huawei Developer, server app, Health Kit habilitado, scopes solicitados/aprobados, consentimiento de Huawei Health, HTTPS público y credenciales. No están incluidas. La sincronización de esta entrega importa respuestas de registros de actividad como JSON bruto; todavía no normaliza todas las muestras de FC/sueño/VFC a las tablas fisiológicas. Huawei Health Kit REST es la vía para evaluar en teléfono no Huawei; el SDK cliente de Health Kit no admite teléfonos no Huawei según la documentación general.
-
-**Algoritmos:** se incluyen cálculos deterministas con requisitos y limitaciones documentados. El filtro RR implementado es una criba conservadora, no un detector médico de ectópicos. HRV durante ejercicio no se interpreta como recuperación. Deriva cardíaca exige HR y velocidad sincronizados y esfuerzo estable. Monotonía/strain/AC ratio son descriptivos, no predictores de lesión.
-
-**Prueba física:** no se puede certificar desde este entorno el funcionamiento en el Realme 14 Pro. Debes instalar el APK generado por GitHub Actions y ejecutar `docs/REALME_VALIDATION.md`.
-
-## Requisitos y compilación
+- Android Studio compatible con Android Gradle Plugin 8.13.2.
 - JDK 17.
-- Android SDK Platform 36.
-- Android Build Tools 36.0.0.
-- Gradle 8.11.1.
-- Android Gradle Plugin 8.10.1.
-- Dependencia oficial `com.garmin:fit:21.218.0`.
+- Android SDK 36.
+- Gradle Wrapper incluido.
 
-El workflow instala Android SDK 36, ejecuta `testDebugUnitTest`, `assembleDebug` y publica el APK como artifact.
+## Compilar
 
-## Subir a GitHub
-1. Descomprime el ZIP.
-2. Crea un repositorio vacío.
-3. Sube el contenido de `athlete-performance-lab/` a la raíz.
-4. Abre **Actions** y ejecuta `Android CI`.
-5. Descarga el artifact `athlete-performance-lab-debug`.
+En Android Studio: abrir la carpeta raíz, esperar la sincronización de Gradle y ejecutar `app`.
 
-## Huawei bridge
-Consulta `huawei-backend/README.md`. No pongas secretos en el repositorio. El archivo `.env` debe permanecer fuera de Git.
+En Linux/macOS:
+
+```bash
+chmod +x gradlew
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
+
+APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Importar entrenamientos
+
+En Inicio → Importar FIT / GPX. Selecciona archivos exportados desde XOSS, Huawei Health, Strava u otra fuente. La app copia los datos decodificados a su base SQLite privada. Los archivos originales no se modifican.
+
+## Notas de integridad científica
+
+- La ausencia de un campo se almacena como `null`, nunca como cero sintético.
+- La FC media se calcula únicamente con muestras válidas de 30–240 bpm.
+- La cadencia cero se excluye de promedios.
+- Los timestamps con huecos o duplicados generan avisos.
+- La distancia GPX se calcula por Haversine entre puntos GPS.
+- La altitud GPX es la elevación reportada por el archivo; no se corrige automáticamente.
+- HRV requiere intervalos RR/IBI. Una serie de FC en bpm no es HRV.
+- VDOT es un índice de rendimiento, no una medición clínica de VO2max.
+- TRIMP requiere FC media, reposo y máxima configuradas; la interfaz todavía no incluye el formulario de perfil para introducirlas.
+- CTL/ATL/TSB son funciones del motor, pero la acumulación longitudinal por calendario se implementará en una siguiente iteración.
+
+## Formatos
+
+### FIT
+
+Lee mensajes de actividad y campos estándar de record: timestamp, lat/lon, altitude, heart rate, cadence, distance, speed, power y temperature. Los mensajes developer fields se saltan de forma segura; aún no se decodifican sus definiciones semánticas.
+
+### GPX
+
+Lee trackpoints, elevación, tiempo y extensiones comunes `hr` y `cad`. El parser está preparado para GPX con namespace.
+
+## Arquitectura
+
+- `data/ActivityImporter.kt`: importación FIT/GPX.
+- `data/Database.kt`: entidades Room, DAO y repositorio.
+- `domain/Models.kt`: modelos normalizados.
+- `analytics/TrainingAnalytics.kt`: fórmulas y validaciones.
+- `MainActivity.kt`: UI Compose, selección de archivos y exportación CSV.
+
+## Próximas fases
+
+1. Pruebas de conformidad FIT con Garmin FIT SDK y fixtures públicos.
+2. Decodificación de developer fields y HRV/RR cuando exista.
+3. Editor de perfil: FC reposo/máxima, zonas, masa corporal y pruebas.
+4. Sincronización multi-dispositivo por offset y correlación de señales.
+5. Carga longitudinal, distribución de intensidad y reportes PDF.
+6. Comparación de entrenamientos equivalentes y modelos de rendimiento calibrados.
+7. Integraciones autorizadas con Gadgetbridge/Strava.
 
 ## Privacidad
-Los registros FIT, mensajes decodificados y muestras BLE se guardan localmente. La sincronización Huawei solo ocurre al pulsar el botón y requiere tu backend configurado. No hay backend del desarrollador ni telemetría.
 
-## Dependencias y licencias
-El Garmin FIT SDK se obtiene desde Maven Central y está sujeto al FIT Protocol License Agreement de Garmin. Consulta `https://github.com/garmin/fit-java-sdk/blob/main/LICENSE.txt`.
+No se envían datos a servidores. Room guarda los datos en el almacenamiento privado de la aplicación. Desinstalar la app puede eliminar la base local; exporta CSV y conserva los archivos originales como respaldo.
+
+### Sincronización de fuentes
+
+La primera versión agrupa importaciones que coinciden en una ventana temporal de ±120 s, distancia dentro de 3% y punto GPS inicial a menos de 150 m. En el detalle de sesión muestra una superposición de series de FC conservando cada fuente y sus timestamps. Es un emparejamiento heurístico inicial: el usuario debe revisar las fuentes sincronizadas antes de usar sus datos para conclusiones fisiológicas.
+
+### Reportes y registro manual
+
+Se pueden crear registros manuales con distancia, duración, FC media y RPE; exportar el historial resumido a CSV y generar un PDF local con las sesiones. El PDF actual es un resumen tabular, no el informe científico longitudinal completo descrito en el roadmap.

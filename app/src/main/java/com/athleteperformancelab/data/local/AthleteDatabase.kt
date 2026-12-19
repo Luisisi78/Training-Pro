@@ -1,4 +1,3 @@
 package com.athleteperformancelab.data.local
 
-// Archivo de la versión anterior a 0.3.0, neutralizado al subir la reescritura 0.3.0.
-// El conector de GitHub no borra en lote; este archivo puede eliminarse sin efecto.
+// Neutralizado: proyecto AthleteLab nuevo (zip 2026-12-18). Archivo anterior sin uso; puede borrarse.

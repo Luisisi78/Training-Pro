@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import com.athleteperformancelab.physiology.SessionHrAnalysis
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,11 +59,14 @@ fun AplApp() {
     var huaweiBaseUrl by remember { mutableStateOf("") }
     var huaweiApiKey by remember { mutableStateOf("") }
     var huaweiStatus by remember { mutableStateOf("Sin configurar") }
+    var sessionAnalysis by remember { mutableStateOf<String?>(null) }
     val scanner = remember { BleScanner(context) }
 
     LaunchedEffect(Unit) {
         huaweiBaseUrl = SecureSecretStore.get(context, "huawei_base_url") ?: ""
         huaweiApiKey = SecureSecretStore.get(context, "huawei_api_key") ?: ""
+        sessionAnalysis = context.getSharedPreferences("xoss_analysis", android.content.Context.MODE_PRIVATE)
+            .getString("last_summary", null)
     }
 
     val permissions = remember {
@@ -122,6 +128,8 @@ fun AplApp() {
                         Text("Dispositivo seleccionado: ${selected?.name ?: "Ninguno"}")
                         HorizontalDivider()
                         ConnectedDevicesSniffer()
+                        HorizontalDivider()
+                        HuaweiClientSection()
                     }
                 }
             }
@@ -155,12 +163,36 @@ fun AplApp() {
                             OutlinedButton(enabled = activeSessionId != null, onClick = {
                                 val id = activeSessionId
                                 context.startService(Intent(context, HeartRateService::class.java).apply { action = HeartRateService.ACTION_STOP })
-                                scope.launch { if (id != null) dao.finishSession(id, System.currentTimeMillis()) }
                                 activeSessionId = null
-                                message = "Sesión finalizada y guardada."
+                                message = "Sesión finalizada. Analizando FC/RR…"
+                                scope.launch {
+                                    if (id != null) {
+                                        dao.finishSession(id, System.currentTimeMillis())
+                                        delay(600) // deja aterrizar las últimas muestras del servicio
+                                        try {
+                                            val samples = dao.samples(id).first()
+                                            val analysis = SessionHrAnalysis.summarize(
+                                                sessionId = id,
+                                                timestampsMs = samples.map { it.timestampEpochMs },
+                                                heartRateBpm = samples.map { it.heartRateBpm },
+                                                rrCsv = samples.map { it.rrMilliseconds }
+                                            )
+                                            sessionAnalysis = analysis
+                                            context.getSharedPreferences("xoss_analysis", android.content.Context.MODE_PRIVATE)
+                                                .edit().putString("last_summary", analysis).apply()
+                                            message = "Sesión finalizada y analizada (${samples.size} muestras)."
+                                        } catch (e: Exception) {
+                                            message = "Sesión guardada; análisis no disponible: ${e.message}"
+                                        }
+                                    }
+                                }
                             }) { Icon(Icons.Default.Stop, null); Text("Finalizar") }
                         }
                         Text("La captura requiere permisos Bluetooth y una banda conectada. Si se interrumpe la señal, no se inventan muestras.", style = MaterialTheme.typography.bodySmall)
+                        sessionAnalysis?.let { analysis ->
+                            HorizontalDivider()
+                            Text(analysis, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

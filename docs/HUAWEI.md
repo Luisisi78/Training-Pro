@@ -1,6 +1,10 @@
-# Huawei Watch Fit original: sincronización por Huawei Health Kit REST
+# Huawei Watch Fit original: BLE local directo y Huawei Health Kit REST
 
-No se intenta una conexión BLE directa con el reloj. La aplicación sincroniza datos que el Watch Fit haya sincronizado previamente con Huawei Health.
+Hay dos rutas: (1) cliente BLE local directo al reloj (FE86/FE01/FE02, ver
+«Cliente BLE local» al final), que autentica contra el reloj y descarga
+fitness/entrenamientos sin pasar por Huawei Health; y (2) el puente Huawei
+Health Kit REST descrito a continuación, que sincroniza datos que el Watch
+Fit haya sincronizado previamente con Huawei Health.
 
 ## Arquitectura
 1. Watch Fit original sincroniza con Huawei Health.
@@ -136,3 +140,72 @@ bloques `7E` (Workout `0x17`, FitnessData `0x07`, etc.) sin la clave de sesión
 de una autenticación completa siguen no interpretables. El diff byte por byte
 sí permite ver qué offsets cambian entre paquetes del mismo comando en claro
 y confirmar que los cifrados cambian por completo (IV distinto cada vez).
+
+## Cliente BLE local (clean-room, implementado)
+
+Implementación propia en Kotlin a partir de hechos de protocolo; no contiene
+código de Gadgetbridge (AGPL) porque este repo es MIT. Archivos:
+`ble/HuaweiProtocol.kt` (TLV/trama con troceo, cripto, parsers
+Fitness/Workout/GPS, puro JVM testeado), `ble/HuaweiClient.kt` (conexión GATT
+propia, suscripción FE02 antes de escribir FE01, una operación cada vez,
+request/response por svc/cmd con timeout) y `ui/HuaweiClientSection.kt`
+(sección en el Centro de dispositivos, junto al sniffer).
+
+Flujo: LinkParams 01/01 → SecurityNegotiation 01/33 si deviceSupportType es
+1..4 → según authType: HiChain completo 01/28 (op1 auth solo en primera
+conexión con PinCode 01/2C y confirmación en el reloj, timeout 30 s; op2 bind
+siempre), HiChainLite o ruta normal (Auth 01/13 + BondParams 01/0F + Bond
+01/0E). Tras autenticar, los paquetes van cifrados (7C/7D/7E, AES-GCM o
+AES-CBC según encryptMethod/tipo) y se descarga: Fitness totales 07/03,
+muestras fitness de 7 días (07/0A + 07/0B) y entrenamientos de 30 días
+(17/15 capacidad, 17/07 lista, 17/08 totales, 17/0A muestras con
+FC/velocidad/cadencia/zancada/contacto/SpO2, 17/0C ritmo), con tope de 20
+entrenamientos. El resumen se muestra en pantalla y se guarda en
+SharedPreferences y en `files/huawei/last-summary.txt`. Las identidades
+(authkey, fakeAndroidId, fakeMac, primera conexión) se persisten por MAC en
+SharedPreferences; la clave de sesión solo vive en memoria. Sin bonding BLE.
+
+### Pasos exactos para Lis
+
+1. Primero sincroniza el reloj con Huawei Health y comprueba que tus
+   entrenamientos están en Health. No desvincules el reloj de Health sin
+   sincronizar antes: perderías lo que aún no haya subido.
+2. En APL, Centro de dispositivos: detén el sniffing si está activo (una sola
+   conexión GATT por dispositivo) y cierra Huawei Health si retiene la
+   conexión con el reloj.
+3. En «Huawei Watch Fit por BLE local» pulsa Actualizar (concede permisos
+   Bluetooth si los pide) y localiza el reloj en la lista de
+   conectados/emparejados.
+4. Opcional: introduce tu ID de cuenta Huawei si lo conoces; puede ayudar a
+   que esta app conviva con Huawei Health. Se envía solo tras autenticar
+   (1A/01 y 1A/05) y no bloquea la sincronización si falla.
+5. Primera vez: no marques «Primera conexión / re-emparejar» (la primera
+   conexión ya se detecta sola). Pulsa «Conectar y sincronizar», mantén el
+   reloj cerca con la pantalla despierta y, si el reloj pide confirmar el
+   emparejamiento, acepta en su pantalla (hay 30 s).
+6. Revisa el log en vivo y el resumen: totales fitness, FC de muestras de
+   7 días y entrenamientos de 30 días con FC/cadencia/zancada/contacto/ritmo.
+7. Sincronizaciones siguientes: mismo botón, sin marcar re-emparejar.
+8. Si la autenticación es rechazada: no desvincules sin sincronizar Health;
+   prueba con el ID de cuenta Huawei; como último recurso marca
+   re-emparejar sabiendo que puede romper el vínculo con Health y que quizá
+   haya que volver a vincular el reloj en Health después.
+
+### Riesgos y límites honestos
+
+- Emparejar el reloj con otra app puede romper la conexión con Huawei
+  Health; por eso el paso 1. El ID de cuenta puede mitigarlo, no garantiza.
+- El cliente está implementado desde la spec de protocolo y tests con datos
+  sintéticos; aún no está verificado contra el reloj real. Si una respuesta
+  no parsea o el auth rechaza, el log muestra svc/cmd y tags para diagnosticar
+  sin inventar datos.
+- GPS: el parser del .bin de workout ya está implementado y testeado, pero la
+  descarga del archivo desde el reloj es fase siguiente; esta sincronización
+  no trae track GPS.
+- FC en vivo por BLE no garantizada: no hay servicio estándar 0x180D; los
+  datos son las muestras guardadas en el reloj (fitness por minuto y muestras
+  de workout).
+- La FC en vivo y los RR siguen viniendo de la banda XOSS; al finalizar una
+  sesión XOSS la app ahora calcula VFC (segmentando huecos >5 s), tiempo en
+  zonas y TRIMP de Edwards con límites provisionales fijos 120/140/160/180 ppm
+  declarados en pantalla (sin inventar edad ni FC máxima), y guarda el resumen.

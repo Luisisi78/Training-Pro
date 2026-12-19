@@ -10,7 +10,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.Build
-import android.os.IBinder\nimport android.os.Handler\nimport android.os.Looper
+import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.athleteperformancelab.data.AplDatabase
@@ -35,7 +37,10 @@ class HeartRateService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var gatt: BluetoothGatt? = null
     private var sessionId: Long = -1
-    private var targetAddress: String? = null\n    private var reconnectAttempts = 0\n    private val mainHandler = Handler(Looper.getMainLooper())\n    private val reconnectRunnable = Runnable { targetAddress?.let { if (sessionId > 0) connect(it) } }
+    private var targetAddress: String? = null
+    private var reconnectAttempts = 0
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val reconnectRunnable = Runnable { targetAddress?.let { if (sessionId > 0) connect(it) } }
 
     inner class LocalBinder : Binder() {
         fun service() = this@HeartRateService

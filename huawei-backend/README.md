@@ -28,7 +28,8 @@ node --env-file=.env server.js
 - `GET /healthz`
 - `GET /oauth/start`
 - `GET /api/huawei/status` (requiere `X-APL-API-Key`)
-- `GET /api/huawei/activities?startTime=...&endTime=...` (requiere API key; máximo 31 días; incluye detalles HR/velocidad/cadencia cuando estén disponibles y autorizados)\n- `GET /api/huawei/resources?resourcePath=dataCollectors` (requiere API key)
+- `GET /api/huawei/activities?startTime=...&endTime=...` (requiere API key; máximo 31 días; incluye detalles HR/velocidad/cadencia cuando estén disponibles y autorizados)
+- `GET /api/huawei/resources?resourcePath=dataCollectors` (requiere API key)
 - `POST /api/huawei/disconnect` (requiere API key)
 
 El endpoint `resources` es un proxy REST de bajo nivel. La consulta de entrenamientos utiliza `GET /healthkit/v2/activityRecords` con `startTime` y `endTime` en milisegundos y un máximo de 31 días por consulta. Las series de muestras se consultan mediante los recursos `dataCollectors`/`sampleSets` con los identificadores de colector y dataset que Huawei entregue. El scope de lectura de actividad es `https://www.huawei.com/healthkit/activity.read`; los scopes aprobados determinan los tipos de datos visibles. La respuesta incluye el encabezado `x-health-app-privacy` como `huaweiHealthAppPrivacy` para detectar si Huawei Health ha autorizado compartir los datos.
